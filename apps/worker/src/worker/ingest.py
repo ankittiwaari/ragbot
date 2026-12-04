@@ -1,7 +1,12 @@
+import logging
+
+from core.app_logger import correlation_id
 from core.db.models.document import Document
 from core.db.session import SessionLocal
-from core.ingestion.chunker import embed_file
+from core.ingestion.chunker import FileChunker
 from core.messaging.message import IngestDocument
+
+logger = logging.getLogger(__name__)
 
 
 class PermanentError(Exception):
@@ -12,23 +17,36 @@ async def handle_ingest(body: bytes) -> None:
     try:
         payload = IngestDocument.model_validate_json(body)
     except ValueError as e:
+        logger.error("Invalid message body")
         raise PermanentError("bad message") from e
 
-    async with SessionLocal() as db:
-        doc = await db.get(Document, payload.document_id)
-        if doc is None or doc.status == "ready":
-            return
+    token = correlation_id.set(str(payload.document_id))
+    try:
+        async with SessionLocal() as db:
+            doc = await db.get(Document, payload.document_id)
+            if doc is None or doc.status == "ready":
+                logger.info("Skipping: document missing or already ready")
+                return
 
-        doc.status = "indexing"
-        await db.commit()
-
-        path = doc.source
-        try:
-            await embed_file(path)
-        except PermanentError as e:
-            doc.status, doc.error = "failed", str(e)
+            doc.status = "indexing"
             await db.commit()
-            raise
+            logger.info("Ingest started: %s", doc.source)
 
-        doc.status, doc.error = "ready", None
-        await db.commit()
+            try:
+                await FileChunker.embed_file(doc.source)
+            except PermanentError as e:
+                doc.status, doc.error = "failed", str(e)
+                await db.commit()
+                raise
+
+            doc.status, doc.error = "ready", None
+            await db.commit()
+            logger.info("Ingest complete")
+    except PermanentError:
+        logger.exception("Permanent failure, sending to DLQ")
+        raise
+    except Exception:
+        logger.exception("Transient failure, will retry")
+        raise
+    finally:
+        correlation_id.reset(token)

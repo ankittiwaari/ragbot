@@ -1,7 +1,9 @@
+import uuid
 from contextlib import asynccontextmanager
 from http import HTTPStatus
 
 import aio_pika
+from core.app_logger import correlation_id, setup_logging
 from core.config import settings
 from core.messaging.publisher import Publisher
 from core.messaging.topology import declare_topology
@@ -25,10 +27,24 @@ async def lifespan(app: FastAPI):
         await connection.close()
 
 
+setup_logging("api")
+
 app = FastAPI(
     lifespan=lifespan,
     generate_unique_id_function=lambda route: route.name,
 )
+
+
+@app.middleware("http")
+async def add_correlation_id(request, call_next):
+    cid = request.headers.get("x-request-id") or uuid.uuid4().hex[:12]
+    token = correlation_id.set(cid)
+    try:
+        response = await call_next(request)
+        response.headers["x-request-id"] = cid
+        return response
+    finally:
+        correlation_id.reset(token)
 
 
 @app.exception_handler(auth_service.EmailTakenError)

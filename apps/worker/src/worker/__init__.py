@@ -2,6 +2,7 @@ import asyncio
 
 import aio_pika
 from aio_pika.abc import AbstractIncomingMessage
+from core.app_logger import setup_logging
 from core.config import settings
 from core.messaging.topology import declare_topology
 
@@ -31,4 +32,5 @@ async def run() -> None:
 
 
 def main() -> None:
+    setup_logging("worker")
     asyncio.run(run())
