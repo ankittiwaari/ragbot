@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import logging
+import uuid
 from typing import Self
 
 from docling.datamodel.base_models import InputFormat
@@ -12,9 +13,12 @@ from docling.datamodel.pipeline_options import (
 from docling.document_converter import DocumentConverter, PdfFormatOption
 from docling_core.transforms.chunker.hybrid_chunker import HybridChunker
 from docling_core.transforms.chunker.tokenizer.huggingface import HuggingFaceTokenizer
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import settings
+from core.db.models.chunk import Chunk
 from core.ingestion.models.file_chunk import FileChunk
+from core.services.ai_service import AI_Service
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +61,7 @@ class FileChunker:
     def chunk_file(
         self,
         file_path: str,
-        doc_id: str,
+        doc_id: uuid.UUID,
     ) -> list[FileChunk]:
         doc = self.converter.convert(file_path).document
         doc_version = hashlib.sha256(doc.export_to_markdown().encode()).hexdigest()[:16]
@@ -82,11 +86,38 @@ class FileChunker:
         return out
 
     @classmethod
-    async def embed_file(cls, file_path: str):
+    async def embed_file(cls, file_path: str, doc_id: uuid.UUID, db: AsyncSession):
         logger.info("Chunking %s", file_path)
         self = cls()
         chunks = await asyncio.to_thread(
-            self.chunk_file, file_path=file_path, doc_id="uploaded"
+            self.chunk_file, file_path=file_path, doc_id=doc_id
         )
+        # batched + concurrency-limited (one request per 64 chunks, max 8 in flight)
+        embeddings = await AI_Service.embed([c.embed_text for c in chunks])
+        if len(embeddings) != len(chunks):
+            raise RuntimeError("embedding/chunk count mismatch")
         logger.info("Produced %d chunks", len(chunks))
-        print(chunks)
+
+        db_chunks: list[Chunk] = []
+        for chunk, embedding in zip(chunks, embeddings):
+            db_chunks.append(
+                Chunk(
+                    doc_id=doc_id,
+                    doc_version=chunk.doc_version,
+                    chunk_index=chunk.chunk_index,
+                    chunk_hash=chunk.chunk_hash,
+                    # raw text shown to users / the LLM
+                    content=chunk.text,
+                    # heading path + content: embedded and BM25-indexed
+                    embed_text=chunk.embed_text,
+                    heading_path=chunk.heading_path,
+                    pages=chunk.pages,
+                    item_types=chunk.item_types,
+                    # never reuse a vector across embedding models
+                    embed_model=settings.embedding_model,
+                    # cache only: no vector index, Postgres doesn't search
+                    embedding=embedding,
+                )
+            )
+        db.add_all(db_chunks)
+        await db.commit()

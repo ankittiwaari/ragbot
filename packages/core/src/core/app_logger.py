@@ -24,9 +24,9 @@ class JsonFormatter(logging.Formatter):
         data = {
             "ts": self.formatTime(record, "%Y-%m-%dT%H:%M:%S%z"),
             "level": record.levelname,
-            "service": record.service,
+            "service": getattr(record, "service", "-"),
             "logger": record.name,
-            "correlation_id": record.correlation_id,
+            "correlation_id": getattr(record, "correlation_id", "-"),
             "msg": record.getMessage(),
         }
         if record.exc_info:

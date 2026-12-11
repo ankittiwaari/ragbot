@@ -16,6 +16,8 @@ class AI_Service:
             instance.client = AsyncOpenAI(
                 base_url=settings.open_router_base_url,
                 api_key=settings.open_router_api_key.get_secret_value(),
+                max_retries=5,  # SDK retries 429/5xx/timeouts with backoff
+                timeout=60.0,
             )
             cls._instance = instance
         return cls._instance
@@ -23,7 +25,7 @@ class AI_Service:
     @classmethod
     async def _embed_batch(cls, batch: list[str], sem: asyncio.Semaphore):
         async with sem:
-            resp = await cls.client.embeddings.create(
+            resp = await cls().client.embeddings.create(
                 model=settings.embedding_model, input=batch, encoding_format="float"
             )
             if len(resp.data) != len(batch):

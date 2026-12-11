@@ -5,6 +5,7 @@ from core.db.models.document import Document
 from core.db.session import SessionLocal
 from core.ingestion.chunker import FileChunker
 from core.messaging.message import IngestDocument
+from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 
@@ -13,7 +14,7 @@ class PermanentError(Exception):
     """Retrying won't help: corrupt file, unsupported format, etc."""
 
 
-async def handle_ingest(body: bytes) -> None:
+async def handle_ingest(body: bytes, db: AsyncSession) -> None:
     try:
         payload = IngestDocument.model_validate_json(body)
     except ValueError as e:
@@ -33,7 +34,7 @@ async def handle_ingest(body: bytes) -> None:
             logger.info("Ingest started: %s", doc.source)
 
             try:
-                await FileChunker.embed_file(doc.source)
+                await FileChunker.embed_file(doc.source, payload.document_id, db)
             except PermanentError as e:
                 doc.status, doc.error = "failed", str(e)
                 await db.commit()
