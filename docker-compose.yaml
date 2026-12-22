@@ -52,7 +52,21 @@ services:
       timeout: 5s
       retries: 10
 
+  # Web UI available at http://localhost:6333/dashboard
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: rag-bot-qdrant
+    restart: unless-stopped
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:-}
+    ports:
+      - "${QDRANT_HTTP_PORT:-6333}:6333"
+      - "${QDRANT_GRPC_PORT:-6334}:6334"
+    volumes:
+      - qdrant-data:/qdrant/storage
+
 volumes:
   pgdata:
   pgadmin-data:
   rabbitmq-data:
+  qdrant-data:

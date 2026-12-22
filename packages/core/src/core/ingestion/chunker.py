@@ -11,8 +11,10 @@ from docling.datamodel.pipeline_options import (
     ThreadedPdfPipelineOptions,
 )
 from docling.document_converter import DocumentConverter, PdfFormatOption
+from docling_core.transforms.chunker.doc_chunk import DocChunk
 from docling_core.transforms.chunker.hybrid_chunker import HybridChunker
 from docling_core.transforms.chunker.tokenizer.huggingface import HuggingFaceTokenizer
+from qdrant_client import AsyncQdrantClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import settings
@@ -21,6 +23,8 @@ from core.ingestion.models.file_chunk import FileChunk
 from core.services.ai_service import AI_Service
 
 logger = logging.getLogger(__name__)
+
+qdrant = AsyncQdrantClient(url=settings.qdrant_url.get_secret_value())
 
 
 class FileChunker:
@@ -38,7 +42,8 @@ class FileChunker:
 
     @classmethod
     def build_converter(cls, ocr: bool = False) -> DocumentConverter:
-        options = ThreadedPdfPipelineOptions(
+        # Pylance false positive on docling's options classes; pyright CLI passes
+        options = ThreadedPdfPipelineOptions(  # pyright: ignore[reportGeneralTypeIssues]
             do_ocr=ocr,
             do_table_structure=True,
             table_structure_options=TableStructureOptions(
@@ -68,7 +73,9 @@ class FileChunker:
         out: list[FileChunk] = []
         for i, ch in enumerate(self.chunker.chunk(dl_doc=doc)):
             embed_text = self.chunker.contextualize(chunk=ch)
-            items = ch.meta.doc_items
+            # chunk() is typed as BaseChunk; only DocChunk's meta has these fields
+            meta = DocChunk.model_validate(ch).meta
+            items = meta.doc_items
             out.append(
                 FileChunk(
                     doc_id=doc_id,
@@ -76,7 +83,7 @@ class FileChunker:
                     text=ch.text,
                     embed_text=embed_text,
                     source=file_path,
-                    heading_path=list(ch.meta.headings or []),
+                    heading_path=list(meta.headings or []),
                     pages=sorted({p.page_no for item in items for p in item.prov}),
                     item_types=sorted({item.label.value for item in items}),
                     doc_version=doc_version,
@@ -94,6 +101,7 @@ class FileChunker:
         )
         # batched + concurrency-limited (one request per 64 chunks, max 8 in flight)
         embeddings = await AI_Service.embed([c.embed_text for c in chunks])
+        logger.debug(embeddings[0])
         if len(embeddings) != len(chunks):
             raise RuntimeError("embedding/chunk count mismatch")
         logger.info("Produced %d chunks", len(chunks))

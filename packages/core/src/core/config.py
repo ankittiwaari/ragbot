@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     embedding_model: str
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     log_format: Literal["console", "json"] = "console"
+    qdrant_url: SecretStr
 
 
 settings = Settings()  # type: ignore
