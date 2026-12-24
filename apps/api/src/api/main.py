@@ -12,6 +12,7 @@ from fastapi import FastAPI, Response
 from starlette.responses import JSONResponse
 
 from api.auth.auth_router import auth_router
+from api.chat import chat_router
 from api.files import file_router
 
 
@@ -64,3 +65,4 @@ async def health():
 
 app.include_router(router=auth_router)
 app.include_router(router=file_router.router)
+app.include_router(router=chat_router.router)
