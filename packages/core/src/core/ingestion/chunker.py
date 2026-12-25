@@ -93,7 +93,13 @@ class FileChunker:
         return out
 
     @classmethod
-    async def embed_file(cls, file_path: str, doc_id: uuid.UUID, db: AsyncSession):
+    async def embed_file(
+        cls,
+        file_path: str,
+        doc_id: uuid.UUID,
+        tenant_id: uuid.UUID,
+        db: AsyncSession,
+    ):
         logger.info("Chunking %s", file_path)
         self = cls()
         chunks = await asyncio.to_thread(
@@ -111,6 +117,7 @@ class FileChunker:
             db_chunks.append(
                 Chunk(
                     doc_id=doc_id,
+                    tenant_id=tenant_id,
                     doc_version=chunk.doc_version,
                     chunk_index=chunk.chunk_index,
                     chunk_hash=chunk.chunk_hash,

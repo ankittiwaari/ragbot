@@ -34,7 +34,9 @@ async def handle_ingest(body: bytes, db: AsyncSession) -> None:
             logger.info("Ingest started: %s", doc.source)
 
             try:
-                await FileChunker.embed_file(doc.source, payload.document_id, db)
+                await FileChunker.embed_file(
+                    doc.source, payload.document_id, doc.tenant_id, db
+                )
             except PermanentError as e:
                 doc.status, doc.error = "failed", str(e)
                 await db.commit()

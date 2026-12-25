@@ -4,6 +4,7 @@ import { createBrowserRouter, Link, RouterProvider } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "./styles/base.css";
 import { RedirectIfAuthed, RequireAuth } from "./auth/RequireAuth";
+import { ChatPage } from "./pages/ChatPage";
 import { DocumentsPage } from "./pages/DocumentsPage";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
@@ -51,20 +52,9 @@ const router = createBrowserRouter([
         ),
       },
       {
-        path: "chat",
-        element: (
-          <>
-            <title>Chat · rag-bot</title>
-            <PlaceholderPage
-              title="Chat"
-              subtitle="Ask questions and get answers grounded in your documents."
-              icon="chat"
-              emptyTitle="No conversations yet"
-            >
-              Chat isn’t available yet. Once it is, your conversations will show up here.
-            </PlaceholderPage>
-          </>
-        ),
+        // One route for both, so sending the first message of a new chat doesn't remount the page.
+        path: "chat/:sessionId?",
+        element: <ChatPage />,
       },
       {
         path: "documents",

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { clearSession, useSession } from '../auth/session'
+import { ChatSessionList } from '../chat/ChatSessionList'
 import { Icon, type IconName } from '../components/Icon'
 import styles from './AppShell.module.css'
 
@@ -19,9 +20,10 @@ export function AppShell() {
   const navId = useId()
   const mainRef = useRef<HTMLElement>(null)
 
-  // Move focus to the new page on navigation so screen readers start there.
+  // Move focus to the new page on navigation so screen readers start there, unless the page already placed it.
   useEffect(() => {
-    mainRef.current?.focus({ preventScroll: true })
+    const main = mainRef.current
+    if (!main?.contains(document.activeElement)) main?.focus({ preventScroll: true })
   }, [location.pathname])
 
   useEffect(() => {
@@ -31,6 +33,7 @@ export function AppShell() {
     return () => window.removeEventListener('keydown', onKey)
   }, [navOpen])
 
+  const inChat = /^\/chat(\/|$)/.test(location.pathname)
   const name = user ? `${user.first_name} ${user.last_name}`.trim() : ''
   const initials = user ? (user.first_name[0] ?? '') + (user.last_name[0] ?? '') : ''
 
@@ -75,6 +78,8 @@ export function AppShell() {
             </NavLink>
           ))}
         </nav>
+
+        {user && inChat && <ChatSessionList userId={user.id} onNavigate={() => setNavOpen(false)} />}
 
         {user && (
           <div className={styles.account}>

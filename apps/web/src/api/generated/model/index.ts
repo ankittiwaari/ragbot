@@ -6,10 +6,16 @@
  */
 
 export * from './bodyUploadFile';
+export * from './chatAnswer';
+export * from './chatMessage';
+export * from './chatResponse';
+export * from './chatResponseParams';
 export * from './createUserRequest';
 export * from './hTTPValidationError';
 export * from './loginCredentials';
 export * from './loginDetails';
+export * from './sessionItem';
+export * from './sessionList';
 export * from './uploadFileResponse';
 export * from './userOut';
 export * from './validationError';

@@ -14,7 +14,6 @@ if TYPE_CHECKING:
 class Chunk(Base):
     __tablename__ = "chunks"
     __table_args__ = (Index("chunks_hash_idx", "chunk_hash", "embed_model"),)
-
     doc_id: Mapped[uuid.UUID] = mapped_column(
         Uuid,
         ForeignKey("documents.id", ondelete="CASCADE"),
@@ -22,6 +21,13 @@ class Chunk(Base):
     )
     doc_version: Mapped[str] = mapped_column(Text, primary_key=True)
     chunk_index: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+    # copied from the document so searches can filter by tenant without a join
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        index=True,
+    )
 
     chunk_hash: Mapped[str] = mapped_column(Text)
     # raw text shown to users / the LLM

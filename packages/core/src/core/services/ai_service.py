@@ -52,3 +52,14 @@ class AI_Service:
     async def embed_one(cls, text: str) -> list[float]:
         """Query time: embed a single user query."""
         return (await cls.embed([text]))[0]
+
+    @classmethod
+    async def get_chat_response(cls, context: str, question: str):
+        instructions: str = "You are a helpful assistant. Your job is to provide answers to asked question based on provided context only. If you are unable to derive an answer, simply say you don't know instead of making up the facts. Cite sources like page number, item type and all other useful details extracted from the provided context"
+        prompt: str = f"""
+Based on this context {context} answer the question {question}. 
+"""
+        response = await cls().client.responses.create(
+            model=settings.open_router_model, instructions=instructions, input=prompt
+        )
+        return response
