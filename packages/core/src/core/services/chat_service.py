@@ -16,22 +16,7 @@ async def get_chat_response(
 ):
     session = None
     if session_id is None:
-        print("NONE")
-        session = User_Session(
-            tenant_id=user_id,
-            title=message,
-            details=[
-                User_Session_Detail(
-                    role="user",
-                    content=message,
-                    status="in_progress",
-                )
-            ],
-        )
-        db.add(session)
-        await db.commit()
-        await db.refresh(session)
-
+        session = get_session_from_db(message=message, user_id=user_id, db=db)
     else:
         result = await db.execute(
             select(User_Session).where(
@@ -42,22 +27,12 @@ async def get_chat_response(
         session = result.scalar_one_or_none()
 
     if session is None:
-        session = User_Session(
-            tenant_id=user_id,
-            title=message,
-            details=[
-                User_Session_Detail(
-                    role="user",
-                    content=message,
-                    status="in_progress",
-                )
-            ],
-        )
-        db.add(session)
-        await db.commit()
-        await db.refresh(session)
+        session = get_session_from_db(message=message, user_id=user_id, db=db)
 
-    context = await get_context(message=message, db=db, user_id=user_id)
+    context = await get_context(
+        message=message, db=db, user_id=user_id, session_id=session_id
+    )
+    print(context)
     response = await AI_Service.get_chat_response(context=context, question=message)
     output_text = _extract_output_text(response)
     usage = response.usage
@@ -92,10 +67,7 @@ async def get_chat_response(
     )
     db.add(response_entry)
     await db.commit()
-    return format_response(
-        data={"text": output_text, "session_id": session.id},
-        message="Response successful",
-    )
+    return {"text": output_text, "session_id": session.id}
 
 
 def _from_epoch(ts: float | None) -> datetime | None:
@@ -128,7 +100,9 @@ def _extract_reasoning(response) -> str | None:
     return "\n".join(parts) or None
 
 
-async def get_context(message: str, db: AsyncSession, user_id: UUID) -> str:
+async def get_context(
+    message: str, db: AsyncSession, user_id: UUID, session_id: UUID
+) -> str:
     embedded_message: list[float] = await AI_Service.embed_one(message)
     dist = Chunk.embedding.cosine_distance(embedded_message).label("dist")
     q = select(Chunk, dist).where(Chunk.tenant_id == user_id).order_by(dist).limit(5)
@@ -140,7 +114,12 @@ async def get_context(message: str, db: AsyncSession, user_id: UUID) -> str:
         )
 
     final = "\n".join(fetched_context)
-    return final
+    context = [{"role": "user", "message": final}]
+    history = await get_session_messages(session_id=session_id, user_id=user_id, db=db)
+    message_history = [
+        {"role": message.role, "message": message.content} for message in history
+    ]
+    return context + message_history
 
 
 async def get_sessions(user_id: UUID, db: AsyncSession):
@@ -165,7 +144,7 @@ async def get_session_messages(session_id: UUID, user_id: UUID, db: AsyncSession
         )
         .order_by(User_Session_Detail.created_at.asc())
     )
-    return format_response(data=result.all(), message="Message listing successful")
+    return result.all()
 
 
 def compose_list(session):
@@ -177,3 +156,23 @@ def compose_list(session):
         "created_at": session.created_at,
         "updated_at": session.updated_at,
     }
+
+
+async def get_session_from_db(
+    message: str, user_id: UUID, db: AsyncSession
+) -> User_Session:
+    session = User_Session(
+        tenant_id=user_id,
+        title=message,
+        details=[
+            User_Session_Detail(
+                role="user",
+                content=message,
+                status="in_progress",
+            )
+        ],
+    )
+    db.add(session)
+    await db.commit()
+    await db.refresh(session)
+    return session

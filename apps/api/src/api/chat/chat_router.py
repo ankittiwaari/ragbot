@@ -9,6 +9,7 @@ from fastapi import APIRouter
 
 from api.chat.request_models import ChatMessage, ChatResponse, SessionList
 from api.deps import DB, CurrentUser
+from apps.api.src.api.middlewares.response_envelop import format_response
 
 router = APIRouter(prefix="/api/v1/chat", tags=["Chat"])
 
@@ -23,7 +24,7 @@ async def chat_response(
     response = await get_chat_response(
         message=chat.message, db=db, user_id=user.id, session_id=session_id
     )
-    return response
+    return format_response(data=response, message="Message listing successful")
 
 
 @router.get("/", response_model=SessionList)
@@ -37,4 +38,4 @@ async def get_chat(session_id: UUID, db: DB, user: CurrentUser):
     chat_messages = await get_session_messages(
         session_id=session_id, user_id=user.id, db=db
     )
-    return chat_messages
+    return format_response(data=chat_messages, message="Session listing successful")
